@@ -38,8 +38,9 @@
 	frame_color = "#fb4934"
 
 [low]
-    msg_urgency = low
+	msg_urgency = low
 	frame_color = "#a89984"
+	fullscreen = delay
 	timeout = 5
 
 [critical]
@@ -50,14 +51,4 @@
 [transient]
 	match_transient = true
 	history_ignore = true
-
-[transient_skip]
-	enabled = false
-	format = ""
-
-[fullscreen]
-   fullscreen = delay
-
-[fullscreen_critical]
-	msg_urgency = critical
-	fullscreen = show
+	fullscreen = suppress

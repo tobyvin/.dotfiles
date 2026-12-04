@@ -1,29 +1,24 @@
 #!/usr/bin/env python3
 
 import asyncio
+import json
 import os
 import sys
-import json
-import pprint
 
-from dbus_next.aio import MessageBus
-import i3ipc
-from i3ipc.aio import Connection
-
+from dbus_next.aio.message_bus import MessageBus
+from dbus_next.aio.proxy_object import ProxyInterface, ProxyObject
 
 BUS_NAME = "org.freedesktop.Notifications"
 OBJECT_PATH = "/org/freedesktop/Notifications"
 DUNST_INTERFACE = "org.dunstproject.cmd0"
 PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties"
-I3_EVENTS = [
-    i3ipc.Event.WINDOW_FOCUS,
-    i3ipc.Event.WINDOW_FULLSCREEN_MODE,
-    i3ipc.Event.WINDOW_CLOSE,
-    i3ipc.Event.WORKSPACE_FOCUS,
-]
 
 
 class Dunst:
+    bus: MessageBus
+    obj: ProxyObject
+    dunst: ProxyInterface
+
     @classmethod
     async def connect(cls):
         self = cls()
@@ -40,23 +35,7 @@ class Dunst:
         self.displayed = await self.dunst.get_displayed_length()
         self.waiting = await self.dunst.get_waiting_length()
 
-        self.i3 = await Connection().connect()
-
-        for event in I3_EVENTS:
-            self.i3.on(event, self.handle_i3_event)
-
         return self
-
-    async def handle_i3_event(self, conn, e):
-        if e.change == "close":
-            enable = 0
-        elif isinstance(e, i3ipc.WorkspaceEvent):
-            enable = e.current.fullscreen_mode
-        else:
-            enable = e.container.fullscreen_mode
-
-        await self.dunst.call_rule_enable("transient_skip", enable)
-
 
     def print_status(self):
         if self.paused:
@@ -72,18 +51,18 @@ class Dunst:
         output = {"full_text": f" {icon}{count} "}
 
         if self.displayed + self.waiting > 0:
-            output["color"] = f"#{os.environ.get("BASE16_COLOR_00_HEX")}"
-            output["background"] = f"#{os.environ.get("BASE16_COLOR_0C_HEX")}"
+            output["color"] = f"#{os.environ.get('BASE16_COLOR_00_HEX')}"
+            output["background"] = f"#{os.environ.get('BASE16_COLOR_0C_HEX')}"
         elif self.paused:
-            output["color"] = f"#{os.environ.get("BASE16_COLOR_00_HEX")}"
-            output["background"] = f"#{os.environ.get("BASE16_COLOR_0A_HEX")}"
+            output["color"] = f"#{os.environ.get('BASE16_COLOR_00_HEX')}"
+            output["background"] = f"#{os.environ.get('BASE16_COLOR_0A_HEX')}"
 
         print(json.dumps(output, ensure_ascii=False), flush=True)
 
     def on_properties_changed(self, _name, property, invalidated):
         update = False
-        for property, variant in property.items():
-            match property:
+        for prop, variant in property.items():
+            match prop:
                 case "paused":
                     self.paused = variant.value
                 case "displayedLength":
@@ -135,7 +114,6 @@ async def main():
 
     try:
         async with asyncio.TaskGroup() as task_group:
-            task_group.create_task(dunst.i3.main())
             task_group.create_task(dunst.listener())
             task_group.create_task(dunst.button_handler())
     except asyncio.CancelledError:
